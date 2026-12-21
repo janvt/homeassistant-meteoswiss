@@ -113,6 +113,8 @@ jobs:
         run: pip install -r requirements_test.txt ${{ matrix.pins }}
       # Not with pytest-homeassistant-custom-component, whose fixtures it
       # replaces. It is not on PyPI yet, but in Home Assistant's repository.
+      # With the versions Home Assistant ships with: its harness breaks on newer
+      # ones, which its packages alone would allow.
       - name: Install dependencies with pytest-homeassistant
         if: ${{ matrix.version }}
         env:
@@ -120,6 +122,7 @@ jobs:
         run: |
           grep -v pytest-homeassistant-custom-component requirements_test.txt > "$RUNNER_TEMP/requirements.txt"
           pip install -r "$RUNNER_TEMP/requirements.txt" pytest-cov "homeassistant==$VERSION" \
+            -c "https://raw.githubusercontent.com/home-assistant/core/$VERSION/homeassistant/package_constraints.txt" \
             "pytest-homeassistant @ git+https://github.com/home-assistant/core@$VERSION#subdirectory=packages/pytest-homeassistant"
       - name: Show the Home Assistant version
         id: version
