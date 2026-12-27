@@ -15,6 +15,7 @@ import re
 
 import aiohttp
 
+from custom_components.meteoswiss.fetch import transient
 from tests.test_quality_scale import TIERS
 
 HASSFEST = (
@@ -25,7 +26,8 @@ HASSFEST = (
 RULE = re.compile(r'Rule\(\s*"([a-z0-9-]+)",\s*ScaledQualityScaleTiers\.([A-Z]+)\b')
 # GitHub limits downloads without a token by IP address, which the runners
 # share: on 16 November 2026 it answered 429.  The workflow's token raises the
-# limit, and a 429 is retried after the wait GitHub asks for.
+# limit, and a 429 is retried after the wait GitHub asks for.  So is an error of
+# its servers or no answer: on 27 December 2026 it answered 503.
 ATTEMPTS = 4
 
 
@@ -33,11 +35,15 @@ async def fetch_hassfest(http: aiohttp.ClientSession) -> str:
     token = os.environ.get("GITHUB_TOKEN")
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     for attempt in range(ATTEMPTS):
-        async with http.get(HASSFEST, headers=headers) as response:
-            if response.status != 429 or attempt == ATTEMPTS - 1:
+        wait = ""
+        try:
+            async with http.get(HASSFEST, headers=headers) as response:
+                wait = response.headers.get("Retry-After", "")
                 response.raise_for_status()
                 return await response.text()
-            wait = response.headers.get("Retry-After", "")
+        except (aiohttp.ClientError, TimeoutError) as exc:
+            if attempt == ATTEMPTS - 1 or not transient(exc):
+                raise
         await asyncio.sleep(min(int(wait) if wait.isdigit() else 10 * 2**attempt, 60))
     raise AssertionError("unreachable")
 
