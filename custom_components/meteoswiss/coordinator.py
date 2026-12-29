@@ -35,6 +35,7 @@ from custom_components.meteoswiss.downloads import SharedDownloads
 from custom_components.meteoswiss.issues import (
     HIGH_USAGE_ISSUE,
     USAGE_NOTICE_PER_ENTRY,
+    async_set_stations_stopped,
     no_forecast_issue_id,
     station_issue_id,
 )
@@ -163,6 +164,12 @@ class MeteoSwissDataUpdateCoordinator(DataUpdateCoordinator[MeteoSwissClientResu
             CONF_REAL_TIME_NAME: False,
             CONF_REAL_TIME_PRECIPITATION_NAME: False,
             CONF_POSTCODE: False,
+        }
+        # Whether a station is without data because MeteoSwiss has stopped
+        # publishing them all.
+        self.stations_stopped = {
+            CONF_REAL_TIME_NAME: False,
+            CONF_REAL_TIME_PRECIPITATION_NAME: False,
         }
         self.hass = hass
         self.postcode = postcode
@@ -605,6 +612,8 @@ class MeteoSwissDataUpdateCoordinator(DataUpdateCoordinator[MeteoSwissClientResu
         if self.paused:
             return self._paused_data()
         condition_by_station: dict[str, dict[str, Any]] = {}
+        # Those whose file is there, but out of date.
+        out_of_date: set[str] = set()
         # Only the first forecast is waited for: there is none to show before.
         first = self._forecast is None
         try:
@@ -627,7 +636,9 @@ class MeteoSwissDataUpdateCoordinator(DataUpdateCoordinator[MeteoSwissClientResu
                         if measured:
                             self.outages.worked(source)
                         else:
-                            # Its own repair after an hour: station_no_data.
+                            # Its own repair after an hour: station_no_data,
+                            # or stations_stopped if it is not alone.
+                            out_of_date.add(station)
                             self.outages.failed(
                                 source, "no real-time data", repair=False
                             )
@@ -671,47 +682,22 @@ class MeteoSwissDataUpdateCoordinator(DataUpdateCoordinator[MeteoSwissClientResu
         }
 
         # _LOGGER.debug("Data obtained (%s):\n%s", type(data), pprint.pformat(data))
-        for station, name in (
-            (self.weather_station, CONF_REAL_TIME_NAME),
+        for station, name, station_type in (
+            (self.weather_station, CONF_REAL_TIME_NAME, StationType.WEATHER),
             (
                 self.precipitation_station,
                 CONF_REAL_TIME_PRECIPITATION_NAME,
+                StationType.PRECIPITATION,
             ),
         ):
             if station:
-                if not data["condition_by_station"].get(station):
-                    # Logged above.  After an hour without data, the user is
-                    # told to choose another station.
-                    if self.first_error[name] is None:
-                        self.first_error[name] = time.time()
-
-                    m = MAX_CONTINUOUS_ERROR_TIME
-                    last_error: float = time.time() - cast(
-                        float, self.first_error[name]
-                    )
-                    if not self.error_raised[name] and last_error > m:
-                        ir.async_create_issue(
-                            self.hass,
-                            DOMAIN,
-                            station_issue_id(station, name),
-                            is_fixable=False,
-                            is_persistent=False,
-                            severity=IssueSeverity.ERROR,
-                            translation_key="station_no_data",
-                            translation_placeholders={
-                                "station": station,
-                            },
-                        )
-                        self.error_raised[name] = True
-                else:
-                    if self.error_raised[name]:
-                        ir.async_delete_issue(
-                            self.hass,
-                            DOMAIN,
-                            station_issue_id(station, name),
-                        )
-                    self.first_error[name] = None
-                    self.error_raised[name] = False
+                await self._async_update_station_notice(
+                    station,
+                    station_type,
+                    name,
+                    bool(condition_by_station.get(station)),
+                    station in out_of_date,
+                )
 
         no_forecast = f"Forecast for {self.forecast_name}"
         if not data["forecast"]:
@@ -732,6 +718,71 @@ class MeteoSwissDataUpdateCoordinator(DataUpdateCoordinator[MeteoSwissClientResu
             self.error_raised[CONF_POSTCODE] = False
 
         return self._with_entry_attributes(data)
+
+    async def _async_update_station_notice(
+        self,
+        station: str,
+        station_type: StationType,
+        name: str,
+        has_data: bool,
+        out_of_date: bool,
+    ) -> None:
+        """Tell the user of a station without data for an hour, until it has some.
+
+        They are told to choose another station, unless its file is there but
+        out of date, and other stations' are too: then MeteoSwiss has stopped
+        publishing them all, and choosing another would not help.
+        """
+        if has_data:
+            if self.error_raised[name]:
+                ir.async_delete_issue(
+                    self.hass, DOMAIN, station_issue_id(station, name)
+                )
+            self._set_stations_stopped(name, False)
+            self.first_error[name] = None
+            self.error_raised[name] = False
+            return
+        # Logged by the update.
+        now = time.time()
+        if (since := self.first_error[name]) is None:
+            since = self.first_error[name] = now
+        overdue = now - since > MAX_CONTINUOUS_ERROR_TIME
+        if self.error_raised[name] or not (overdue or self.stations_stopped[name]):
+            return
+        stopped = False
+        if out_of_date:
+            try:
+                async with asyncio.timeout(UPDATE_TIMEOUT):
+                    stopped = await self.client.stations_stopped(station, station_type)
+            except TimeoutError:
+                return  # Unknown: the next update tries again.
+        self._set_stations_stopped(name, stopped)
+        if stopped:
+            # Stations do not all come back at once: this one has an hour from
+            # when the first do.
+            self.first_error[name] = now
+        elif overdue:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                station_issue_id(station, name),
+                is_fixable=False,
+                is_persistent=False,
+                severity=IssueSeverity.ERROR,
+                translation_key="station_no_data",
+                translation_placeholders={"station": station},
+            )
+            self.error_raised[name] = True
+
+    def _set_stations_stopped(self, name: str, stopped: bool) -> None:
+        self.stations_stopped[name] = stopped
+        async_set_stations_stopped(self.hass, self.config_entry.entry_id, name, stopped)
+
+    @callback
+    def async_clear_stations_stopped(self) -> None:
+        """Forget that the stations have stopped, as when the entry is unloaded."""
+        for name in self.stations_stopped:
+            self._set_stations_stopped(name, False)
 
     def _with_entry_attributes(self, data: dict[str, Any]) -> MeteoSwissClientResult:
         newdata = cast(MeteoSwissClientResult, data)

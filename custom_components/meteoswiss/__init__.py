@@ -176,6 +176,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MeteoSwissConfigEntry) -
     await coordinator.async_config_entry_first_refresh()
     # Not before: a setup that fails keeps its repair until a retry works.
     entry.async_on_unload(coordinator.outages.clear)
+    entry.async_on_unload(coordinator.async_clear_stations_stopped)
     point = coordinator.data["point"]
     # Before the update listener, which would reload the entry for it.
     _async_set_unique_id(hass, entry, point)

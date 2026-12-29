@@ -217,6 +217,21 @@ async def test_forecast(http, client, counting, places, latest_run):
     assert abs(client.downloaded - sent) < 0.1 * sent
 
 
+@pytest.mark.parametrize("station_type", ogd.REFERENCE_STATIONS)
+async def test_station_measurements_are_recent(client, station_type):
+    """MeteoSwiss is publishing measurements: its files can be there but out of
+    date, as on 29 December 2026."""
+    measured = {
+        # Fails if a station we compare the user's with is no longer there.
+        abbr: await client.get_station_now(abbr, station_type)
+        for abbr in ogd.REFERENCE_STATIONS[station_type]
+    }
+    assert any(measured.values()), (
+        f"no {station_type.value} station of {', '.join(measured)} has data from"
+        f" the last {ogd.STATION_MAX_AGE}"
+    )
+
+
 async def test_station_files_are_fetched_only_when_they_changed(
     client, counting, monkeypatch
 ):

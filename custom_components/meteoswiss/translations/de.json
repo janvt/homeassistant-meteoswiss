@@ -8,6 +8,10 @@
             "title": "MeteoSwiss-Wetterstation scheint nicht mehr verfügbar zu sein",
             "description": "Die von MeteoSwiss verwendete Echtzeit-Wetterstation ({station}) liefert keine Daten mehr.\n\nUm eine andere Station zu wählen, gehe zu Einstellungen → Geräte & Dienste → MeteoSwiss und wähle im Menü dieses Eintrags «Neu konfigurieren».\n\nBis dahin werden alle Echtzeit-Wettersensoren und -Meldungen dieser Station als nicht verfügbar angezeigt."
         },
+        "stations_stopped": {
+            "title": "MeteoSwiss veröffentlicht keine Stationsdaten mehr",
+            "description": "MeteoSwiss hat seit über einer Stunde keine neuen Messwerte veröffentlicht, weder von deiner Station noch von anderen in der Schweiz.\n\nDas ist ein Ausfall bei MeteoSwiss: Du brauchst keine andere Station zu wählen.\n\nBis er vorbei ist, werden die Echtzeit-Wettersensoren als nicht verfügbar angezeigt. Die Integration versucht es bei jeder Aktualisierung weiter, und dieser Hinweis verschwindet von selbst, sobald wieder Messwerte da sind."
+        },
         "postcode_no_data": {
             "title": "MeteoSwiss scheint keine Prognosen für diese Postleitzahl bereitzustellen",
             "description": "Für die Postleitzahl {postcode} scheint keine Prognose verfügbar zu sein.\n\nUm eine andere Postleitzahl zu wählen, gehe zu Einstellungen → Geräte & Dienste → MeteoSwiss und wähle im Menü dieses Eintrags «Neu konfigurieren».\n\nBis dahin wird die Prognose als nicht verfügbar angezeigt."

@@ -7,6 +7,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util.hass_dict import HassKey
 
 from custom_components.meteoswiss.const import (
     CONF_FREEZING_LEVEL,
@@ -28,6 +29,38 @@ HIGH_USAGE_ISSUE = f"high_usage_{DOMAIN}"
 # Downloads from MeteoSwiss in a day, per entry, from which the user is told
 # to update: more than twice the usual, which no normal use reaches.
 USAGE_NOTICE_PER_ENTRY = 40 * 1024 * 1024
+
+# Shared by all entries: MeteoSwiss has stopped publishing station data.
+STATIONS_STOPPED_ISSUE = f"stations_stopped_{DOMAIN}"
+# The entries and stations' roles it is shown for.
+DATA_STATIONS_STOPPED: HassKey[set[tuple[str, str]]] = HassKey(
+    f"{DOMAIN}.stations_stopped"
+)
+
+
+@callback
+def async_set_stations_stopped(
+    hass: HomeAssistant, entry_id: str, name_key: str, stopped: bool
+) -> None:
+    """Show one notice while any entry's station is without data because
+    MeteoSwiss has stopped publishing them all."""
+    shown_for = hass.data.setdefault(DATA_STATIONS_STOPPED, set())
+    key = (entry_id, name_key)
+    if stopped:
+        shown_for.add(key)
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            STATIONS_STOPPED_ISSUE,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="stations_stopped",
+        )
+    elif key in shown_for:
+        shown_for.remove(key)
+        if not shown_for:
+            ir.async_delete_issue(hass, DOMAIN, STATIONS_STOPPED_ISSUE)
 
 
 def station_issue_id(station: str, name_key: str) -> str:

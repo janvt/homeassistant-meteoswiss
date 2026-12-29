@@ -323,6 +323,9 @@ class FakeOGD:
     # Class attributes so tests can change behaviour before or after setup.
     forecast_error: Exception | None = None
     station_error: Exception | None = None
+    # The configured stations' files are out of date, and others' are too.
+    station_out_of_date = False
+    all_stations_stopped = False
     run = "202610201200"
     instances: list[FakeOGD] = []
     forecast_calls = 0
@@ -350,6 +353,8 @@ class FakeOGD:
     def reset(cls) -> None:
         cls.forecast_error = None
         cls.station_error = None
+        cls.station_out_of_date = False
+        cls.all_stations_stopped = False
         cls.run = "202610201200"
         cls.instances = []
         cls.forecast_calls = 0
@@ -421,11 +426,16 @@ class FakeOGD:
         FakeOGD.station_calls += 1
         if self.station_error:
             raise self.station_error
+        if self.station_out_of_date:
+            return {}
         if station_type == StationType.PRECIPITATION:
             return {"rre150z0": 0.2}
         if abbr in FOEHN_PRESSURES:
             return {"pp0qffs0": FOEHN_PRESSURES[abbr]}
         return dict(STATION_MEASUREMENTS)
+
+    async def stations_stopped(self, abbr, station_type):
+        return self.all_stations_stopped
 
     def station_history_urls(self, abbr, since, now):
         return [f"https://fake/{abbr.lower()}/ogd-smn_{abbr.lower()}_h_recent.csv"]
