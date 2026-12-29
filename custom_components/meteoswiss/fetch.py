@@ -30,6 +30,13 @@ def transient(exc: BaseException) -> bool:
     return isinstance(exc, (aiohttp.ClientError, asyncio.TimeoutError))
 
 
+def reason(exc: BaseException) -> str:
+    """Why a request failed, for the user: a timeout often has no message."""
+    if text := str(exc):
+        return text
+    return "timed out" if isinstance(exc, asyncio.TimeoutError) else repr(exc)
+
+
 async def retrying(
     request: Callable[[], Awaitable[T]],
     what: str,
@@ -49,7 +56,7 @@ async def retrying(
             _LOGGER.debug(
                 "%s failed (%s); trying again in %s s",
                 what,
-                str(exc) or repr(exc),
+                reason(exc),
                 delay,
             )
         await asyncio.sleep(delay)
