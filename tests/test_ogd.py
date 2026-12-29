@@ -733,6 +733,59 @@ class TestFewerRequests:
         assert now["tre200s0"] == 6.0
 
 
+class TestStationsStopped:
+    """Whether one station has stopped reporting, or all have."""
+
+    WEATHER = ogd.REFERENCE_STATIONS[StationType.WEATHER]
+    PRECIPITATION = ogd.REFERENCE_STATIONS[StationType.PRECIPITATION]
+    FRESH, OLD = "20.10.2026 11:40", "20.10.2026 10:00"
+
+    def files(self, base, prefix, stations):
+        return {
+            f"{base}/{s.lower()}/{prefix}_{s.lower()}_t_now.csv": (
+                f"station_abbr;reference_timestamp;rre150z0\n{s};{time};0\n"
+            ).encode()
+            for s, time in stations.items()
+        }
+
+    def weather(self, stations):
+        return self.files(ogd.SMN_URL, "ogd-smn", stations)
+
+    def precipitation(self, stations):
+        return self.files(ogd.SMN_PRECIP_URL, "ogd-smn-precip", stations)
+
+    async def stopped(self, files, abbr, station_type=StationType.WEATHER):
+        client, _ = make_client(files)
+        assert not await client.get_station_now(abbr, station_type, STATIONS_NOW)
+        return await client.stations_stopped(abbr, station_type, STATIONS_NOW)
+
+    async def test_all_out_of_date(self):
+        files = self.weather(dict.fromkeys((*self.WEATHER, "ANT"), self.OLD))
+        assert await self.stopped(files, "ANT")
+
+    async def test_one_other_up_to_date(self):
+        old = dict.fromkeys((*self.WEATHER, "ANT"), self.OLD)
+        files = self.weather({**old, self.WEATHER[-1]: self.FRESH})
+        assert not await self.stopped(files, "ANT")
+
+    async def test_a_reference_station_is_not_compared_with_itself(self):
+        first, second, *_ = self.WEATHER
+        # Only one other can be read: too few to tell.
+        files = self.weather({first: self.OLD, second: self.OLD})
+        assert not await self.stopped(files, first)
+
+    async def test_precipitation_stations_are_compared_with_their_own(self):
+        files = self.weather(dict.fromkeys(self.WEATHER, self.FRESH))
+        files |= self.precipitation(dict.fromkeys(self.PRECIPITATION, self.OLD))
+        abbr = self.PRECIPITATION[0]
+        assert await self.stopped(files, abbr, StationType.PRECIPITATION)
+
+    async def test_a_precipitation_station_in_the_weather_network(self):
+        files = self.weather(dict.fromkeys((*self.WEATHER, "BIA"), self.OLD))
+        files |= self.precipitation(dict.fromkeys(self.PRECIPITATION, self.FRESH))
+        assert await self.stopped(files, "BIA", StationType.PRECIPITATION)
+
+
 class TestBlocks:
     """Files ordered by time are read a row per block, near where it is expected."""
 

@@ -492,6 +492,71 @@ async def test_a_station_without_data_is_reported_after_an_hour(
     assert not issues(hass)
 
 
+GONE = {
+    "SMA_real_time_name_provides_no_data_meteoswiss",
+    "ABE_real_time_precipitation_name_provides_no_data_meteoswiss",
+}
+STOPPED = {"stations_stopped_meteoswiss"}
+
+
+async def test_all_stations_stopping_is_not_blamed_on_the_users(
+    hass, entry, fake_ogd, frozen_now
+):
+    await setup(hass, entry)
+    fake_ogd.station_out_of_date = fake_ogd.all_stations_stopped = True
+
+    await refresh_after(hass, frozen_now, 5)
+    assert not issues(hass)
+    await refresh_after(hass, frozen_now, 65)
+    assert issues(hass) == STOPPED
+    await refresh_after(hass, frozen_now, 120)
+    assert issues(hass) == STOPPED
+
+    fake_ogd.station_out_of_date = fake_ogd.all_stations_stopped = False
+    await refresh_after(hass, frozen_now, 5)
+    assert not issues(hass)
+
+
+async def test_a_station_that_stays_away_after_all_stopped_is_gone_an_hour_later(
+    hass, entry, fake_ogd, frozen_now
+):
+    await setup(hass, entry)
+    fake_ogd.station_out_of_date = fake_ogd.all_stations_stopped = True
+    await refresh_after(hass, frozen_now, 5)
+    await refresh_after(hass, frozen_now, 65)
+    assert issues(hass) == STOPPED
+
+    fake_ogd.all_stations_stopped = False
+    await refresh_after(hass, frozen_now, 5)
+    assert not issues(hass)
+    await refresh_after(hass, frozen_now, 65)
+    assert issues(hass) == GONE
+
+
+async def test_a_station_that_stops_alone_is_gone(hass, entry, fake_ogd, frozen_now):
+    await setup(hass, entry)
+    fake_ogd.station_out_of_date = True
+
+    await refresh_after(hass, frozen_now, 5)
+    await refresh_after(hass, frozen_now, 65)
+
+    assert issues(hass) == GONE
+
+
+async def test_unloading_an_entry_takes_the_stopped_stations_notice(
+    hass, entry, fake_ogd, frozen_now
+):
+    await setup(hass, entry)
+    fake_ogd.station_out_of_date = fake_ogd.all_stations_stopped = True
+    await refresh_after(hass, frozen_now, 5)
+    await refresh_after(hass, frozen_now, 65)
+    assert issues(hass) == STOPPED
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    assert not issues(hass)
+
+
 async def test_unloading_an_entry_takes_its_repairs(hass, entry, fake_ogd, frozen_now):
     await setup(hass, entry)
     fake_ogd.station_error = OGDError("gone")

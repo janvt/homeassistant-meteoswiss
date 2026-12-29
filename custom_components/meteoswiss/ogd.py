@@ -186,6 +186,15 @@ STATION_FILES = {
     StationType.PRECIPITATION: (SMN_PRECIP_URL, "ogd-smn-precip"),
     StationType.POLLEN: (POLLEN_URL, "ogd-pollen"),
 }
+# Stations across the country, to tell whether one has stopped reporting or
+# MeteoSwiss has stopped publishing them all, as on 29 December 2026.  Each
+# type has files of its own, so each is compared with its own.
+REFERENCE_STATIONS = {
+    StationType.WEATHER: ("SMA", "BER", "GVE", "LUG", "DAV"),
+    StationType.PRECIPITATION: ("ABE", "BRT", "UST", "GOA"),
+}
+# At least this many must be out of date, and none up to date.
+MIN_STOPPED = 2
 
 
 @dataclass(frozen=True)
@@ -851,6 +860,35 @@ class MeteoSwissOGD:
         if rows:
             latest["measured"] = _station_time(rows[-1]["reference_timestamp"])
         return latest
+
+    async def stations_stopped(
+        self,
+        abbr: str,
+        station_type: StationType,
+        now: datetime.datetime | None = None,
+    ) -> bool:
+        """Whether other stations have stopped too, given that this one has.
+
+        False if any other is up to date, or if too few can be read to tell.
+        """
+        low = abbr.lower()
+        precipitation_url = f"{SMN_PRECIP_URL}/{low}/ogd-smn-precip_{low}_t_now.csv"
+        if precipitation_url not in self._station_files:
+            # Also a precipitation station read from the weather network (see
+            # get_station_now).
+            station_type = StationType.WEATHER
+        stopped = 0
+        for other in REFERENCE_STATIONS[station_type]:
+            if other == abbr:
+                continue
+            try:
+                if await self.get_station_now(other, station_type, now):
+                    return False
+            except OGDError as exc:
+                _LOGGER.debug("Cannot compare with station %s: %s", other, exc)
+            else:
+                stopped += 1
+        return stopped >= MIN_STOPPED
 
     async def get_pollen_now(
         self, abbr: str, now: datetime.datetime | None = None

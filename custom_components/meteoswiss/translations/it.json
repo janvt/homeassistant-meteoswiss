@@ -8,6 +8,10 @@
             "title": "La stazione meteorologica di MeteoSvizzera sembra essere andata perduta",
             "description": "La stazione meteorologica in tempo reale usata da MeteoSvizzera ({station}) non fornisce più dati.\n\nPer scegliere un'altra stazione, andare in Impostazioni → Dispositivi e servizi → MeteoSwiss e selezionare «Riconfigura» nel menu di questa voce.\n\nFino ad allora, tutti i sensori e i rapporti meteo in tempo reale di questa stazione risulteranno non disponibili."
         },
+        "stations_stopped": {
+            "title": "MeteoSvizzera non pubblica più i dati delle stazioni",
+            "description": "MeteoSvizzera non pubblica nuove misurazioni da più di un’ora, né della tua stazione né di altre in Svizzera.\n\nSi tratta di un guasto presso MeteoSvizzera: non occorre scegliere un’altra stazione.\n\nFino alla fine del guasto, i sensori meteo in tempo reale risultano non disponibili. L’integrazione continua a provare a ogni aggiornamento e questo avviso scompare da solo non appena tornano le misurazioni."
+        },
         "postcode_no_data": {
             "title": "MeteoSvizzera sembra non fornire previsioni per il codice di avviamento",
             "description": "Per il codice postale {postcode} non sembra disponibile alcuna previsione.\n\nPer scegliere un altro codice postale, andare in Impostazioni → Dispositivi e servizi → MeteoSwiss e selezionare «Riconfigura» nel menu di questa voce.\n\nFino ad allora, le previsioni risulteranno non disponibili."

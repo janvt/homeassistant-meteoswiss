@@ -8,6 +8,10 @@
             "title": "La station météo de MétéoSuisse semble avoir disparu",
             "description": "La station météo en temps réel utilisée par MeteoSuisse ({station}) ne fournit plus de données.\n\nPour choisir une autre station, allez dans Paramètres → Appareils et services → MeteoSwiss et sélectionnez « Reconfigurer » dans le menu de cette entrée.\n\nD'ici là, tous les capteurs et rapports météo en temps réel de cette station seront affichés comme indisponibles."
         },
+        "stations_stopped": {
+            "title": "MétéoSuisse ne publie plus de données de stations",
+            "description": "MétéoSuisse n’a publié aucune nouvelle mesure depuis plus d’une heure, ni de votre station ni d’autres stations en Suisse.\n\nIl s’agit d’une panne chez MétéoSuisse : inutile de choisir une autre station.\n\nD’ici la fin de la panne, les capteurs météo en temps réel sont affichés comme indisponibles. L’intégration continue d’essayer à chaque mise à jour, et cet avis disparaît de lui-même dès que les mesures sont de retour."
+        },
         "postcode_no_data": {
             "title": "MétéoSuisse semble ne pas fournir de prévisions pour le code postal",
             "description": "Aucune prévision ne semble disponible pour le code postal {postcode}.\n\nPour choisir un autre code postal, allez dans Paramètres → Appareils et services → MeteoSwiss et sélectionnez « Reconfigurer » dans le menu de cette entrée.\n\nD'ici là, la prévision sera affichée comme indisponible."

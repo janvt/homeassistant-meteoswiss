@@ -682,7 +682,9 @@ server.
 
 **A station's sensors are unavailable.**  Its values are older than 90
 minutes, or it stopped publishing.  After an hour without data a repair notice
-appears; choose *Reconfigure* in the entry's menu to pick another station.  A
+appears; choose *Reconfigure* in the entry's menu to pick another station.  If
+the notice says that MeteoSwiss has stopped publishing station data, other
+stations have stopped too: wait, and it goes away by itself.  A
 single sensor that stays unavailable may be one the station does not measure.
 
 **The forecast is unavailable, with a repair notice that MeteoSwiss no longer

@@ -8,6 +8,10 @@
             "title": "MeteoSwiss weather station appears to be gone",
             "description": "The real-time weather station MeteoSwiss is using ({station}) is no longer offering data.\n\nTo choose another station, go to Settings → Devices & services → MeteoSwiss and select Reconfigure in the menu of this entry.\n\nUntil then, all real-time weather sensors and reports coming from this station will show as unavailable."
         },
+        "stations_stopped": {
+            "title": "MeteoSwiss has stopped publishing station data",
+            "description": "MeteoSwiss has published no new measurements for over an hour, neither from your station nor from others across Switzerland.\n\nThis is an outage at MeteoSwiss: there is no need to choose another station.\n\nUntil it ends, the real-time weather sensors show as unavailable. The integration keeps trying with every update, and this notice goes away by itself once the measurements are back."
+        },
         "postcode_no_data": {
             "title": "MeteoSwiss appears not to provide forecasts for postal code",
             "description": "The postal code {postcode} does not appear to have any forecast available.\n\nTo choose another postal code, go to Settings → Devices & services → MeteoSwiss and select Reconfigure in the menu of this entry.\n\nUntil then, the forecast will show as unavailable."
