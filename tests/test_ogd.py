@@ -267,6 +267,87 @@ class TestLatestRun:
             await client.latest_run(datetime.datetime(2026, 10, 20, 12, tzinfo=UTC))
 
 
+class TestPrecipitationRange:
+    POINT = Point(800500, 2, "Zürich", "8005", 47.39, 8.52)
+
+    def files(self):
+        pts = [(800500, 2), (100025, 2)]
+        files = forecast_files()
+        for p, stamps in (
+            ("rreq10h0", HOURS),
+            ("rreq90h0", HOURS),
+            ("rreq10p0", DAYS),
+            ("rreq90p0", DAYS),
+        ):
+            # By the hour or day, to check that they are matched up.
+            files[url(p)] = point_major_csv(
+                p,
+                pts,
+                stamps,
+                lambda i, ts, high=p.startswith("rreq90"): str(
+                    int(ts[6:10]) + 5000 * high
+                ),
+            )
+        return files
+
+    async def test_hourly_and_daily(self):
+        client, session = make_client(self.files())
+        forecast = await client.get_forecast(self.POINT, RUN)
+        before = len(session.requests)
+
+        amounts = await client.get_precipitation_range(self.POINT, forecast)
+
+        # Only the quantiles are read: the expected amounts are known.
+        read = {u for _, u, _ in session.requests[before:]}
+        quantiles = ("rreq10h0", "rreq90h0", "rreq10p0", "rreq90p0")
+        assert read == {url(p) for p in quantiles}
+        assert len(amounts["hourly"]) == 217
+        # The hour that ends at 12:00 on the 20th.
+        assert amounts["hourly"][12] == {
+            "time": datetime.datetime(2026, 10, 20, 11, tzinfo=UTC),
+            "low": 2012.0,
+            "expected": 5.0,
+            "high": 7012.0,
+        }
+        assert len(amounts["daily"]) == 9
+        assert amounts["daily"][1] == {
+            "date": "2026-10-21",
+            "low": 2100.0,
+            "expected": 5.0,
+            "high": 7100.0,
+        }
+
+    async def test_hours_only_other_parameters_have_are_left_out(self):
+        client, _ = make_client(self.files())
+        # Temperatures start a few hours earlier.
+        forecast = await client.get_forecast(
+            self.POINT, RUN, hourly_temperature={"202610192200": "5"}
+        )
+        assert len(forecast["hourly"]) == 218
+
+        amounts = await client.get_precipitation_range(self.POINT, forecast)
+
+        assert len(amounts["hourly"]) == 217
+
+    async def test_a_point_without_quantiles(self):
+        files = self.files()
+        files[url("rreq90p0")] = point_major_csv(
+            "rreq90p0", [(100025, 2)], DAYS, lambda i, ts: "1"
+        )
+        client, _ = make_client(files)
+        forecast = await client.get_forecast(self.POINT, RUN)
+
+        with pytest.raises(OGDError, match="no precipitation range"):
+            await client.get_precipitation_range(self.POINT, forecast)
+
+    async def test_files_that_are_not_published(self):
+        client, _ = make_client(forecast_files())
+        forecast = await client.get_forecast(self.POINT, RUN)
+
+        with pytest.raises(OGDError):
+            await client.get_precipitation_range(self.POINT, forecast)
+
+
 class TestGetForecast:
     async def test_assembles_daily_and_hourly(self):
         client, _ = make_client(forecast_files())

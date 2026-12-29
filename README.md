@@ -245,6 +245,66 @@ template:
         state: "{{ daily['weather.altdorf_ur'].forecast[1].temperature }}"
 ```
 
+#### Precipitation range
+
+The action *MeteoSwiss: Get precipitation range*
+(`meteoswiss.get_precipitation_range`) returns how much rain or snow the
+forecast expects, with a low and a high amount: the 10 % and 90 % quantiles,
+which are the range the MeteoSwiss app shows behind its bars.
+
+```yaml
+action: meteoswiss.get_precipitation_range
+data:
+  config_entry_id: 0123456789abcdef0123456789abcdef
+response_variable: precipitation
+```
+
+```yaml
+hourly:  # from the current hour on
+  - datetime: "2026-10-20T12:00:00+00:00"  # the start of the hour, in UTC
+    low: 0.0
+    expected: 0.4
+    high: 2.1
+daily:
+  - date: "2026-10-20"
+    low: 1.3
+    expected: 5.1
+    high: 11.0
+```
+
+* All amounts are in mm, and from the same forecast run.
+* The hourly quantiles cannot be added up to those of a longer period: it is
+  unlikely that every hour is as wet as its high amount.  For a day, use the
+  daily ones.
+* The quantiles are only downloaded when the action is called, about 150 kB each
+  time.  MeteoSwiss publishes a forecast every hour, so there is no use in
+  calling it more often.
+* It is refused while the entry's *Downloads* switch is off.
+
+For a chart, keep the next hours in a template sensor:
+
+```yaml
+template:
+  - trigger:
+      - trigger: time_pattern
+        minutes: 5
+    actions:
+      - action: meteoswiss.get_precipitation_range
+        data:
+          config_entry_id: 0123456789abcdef0123456789abcdef
+        response_variable: precipitation
+    sensor:
+      - name: Wettest hour of the next 12
+        unique_id: precipitation_range_next_12_hours
+        unit_of_measurement: mm
+        # The high amount of the hour where it is highest, not of all 12.
+        state: >
+          {{ precipitation.hourly[:12] | map(attribute='high')
+             | reject('none') | max }}
+        attributes:
+          hourly: "{{ precipitation.hourly[:12] }}"
+```
+
 #### Bluebird days
 
 A bluebird day has fresh snow, then sun and little wind.  Two binary sensors

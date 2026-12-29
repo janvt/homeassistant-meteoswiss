@@ -367,6 +367,16 @@
         }
     },
     "services": {
+        "get_precipitation_range": {
+            "name": "Obtenir la fourchette de précipitations",
+            "description": "Renvoie les précipitations basses, attendues et hautes de la prévision (quantile 10 %, quantité attendue et quantile 90 %), par heure et par jour.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Entrée",
+                    "description": "L'entrée MétéoSuisse dont le lieu est celui de la prévision."
+                }
+            }
+        },
         "import_history": {
             "name": "Importer l'historique de la station",
             "description": "Importe les mesures horaires de la station météo de MétéoSuisse dans les statistiques à long terme de ses capteurs, pour les heures avant que Home Assistant ne les enregistre. Télécharge environ 1 Mo pour cette année et 7 à 13 Mo par décennie précédente.",
@@ -397,6 +407,9 @@
         },
         "history_unavailable": {
             "message": "L'historique de la station n'a pas pu être téléchargé : {error}"
+        },
+        "precipitation_range_unavailable": {
+            "message": "La fourchette de précipitations n'a pas pu être obtenue : {error}"
         },
         "update_failed": {
             "message": "Impossible de mettre à jour depuis MeteoSuisse : {error}"

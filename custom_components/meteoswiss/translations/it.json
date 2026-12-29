@@ -367,6 +367,16 @@
         }
     },
     "services": {
+        "get_precipitation_range": {
+            "name": "Ottieni l'intervallo delle precipitazioni",
+            "description": "Restituisce le precipitazioni basse, attese e alte della previsione (quantile 10 %, quantità attesa e quantile 90 %), per ora e per giorno.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Voce",
+                    "description": "La voce MeteoSvizzera per il cui luogo ottenere la previsione."
+                }
+            }
+        },
         "import_history": {
             "name": "Importa la cronologia della stazione",
             "description": "Importa le misure orarie della stazione meteo di MeteoSvizzera nelle statistiche a lungo termine dei suoi sensori, per le ore prima che Home Assistant le registrasse. Scarica circa 1 MB per quest'anno e da 7 a 13 MB per ogni decennio precedente.",
@@ -397,6 +407,9 @@
         },
         "history_unavailable": {
             "message": "Non è stato possibile scaricare la cronologia della stazione: {error}"
+        },
+        "precipitation_range_unavailable": {
+            "message": "Non è stato possibile ottenere l'intervallo delle precipitazioni: {error}"
         },
         "update_failed": {
             "message": "Impossibile aggiornare da MeteoSvizzera: {error}"

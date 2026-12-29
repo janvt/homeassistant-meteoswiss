@@ -6,8 +6,9 @@ import logging
 import time
 from typing import Any, TypedDict, cast, override
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.issue_registry import IssueSeverity
@@ -862,3 +863,21 @@ def radar_location(hass: HomeAssistant, point: Point) -> tuple[float, float]:
     ):
         return home
     return point.lat, point.lon
+
+
+def loaded_coordinator(
+    hass: HomeAssistant, config_entry_id: str
+) -> MeteoSwissDataUpdateCoordinator:
+    """The coordinator of the entry an action was called for."""
+    entry: MeteoSwissConfigEntry | None = hass.config_entries.async_get_entry(
+        config_entry_id
+    )
+    if (
+        entry is None
+        or entry.domain != DOMAIN
+        or entry.state is not ConfigEntryState.LOADED
+    ):
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="entry_not_loaded"
+        )
+    return entry.runtime_data

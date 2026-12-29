@@ -146,6 +146,9 @@ HOURLY_PARAMETERS = {
     # for it, so it is only used for sensors.
     "sunshine": "sre000h0",
 }
+# The 10 % and 90 % quantiles of the precipitation, only read on request.
+HOURLY_PRECIPITATION_QUANTILES = {"low": "rreq10h0", "high": "rreq90h0"}
+DAILY_PRECIPITATION_QUANTILES = {"low": "rreq10p0", "high": "rreq90p0"}
 # Ordered by time rather than point, so they are downloaded whole (about
 # 33 MB each): see MeteoSwissOGD.get_hourly_rows.
 HOURLY_TEMPERATURE = "tre200h0"
@@ -255,6 +258,25 @@ class LocalForecast(TypedDict):
     run: str  # model run, e.g. 202610201100
     daily: list[DailyForecast]
     hourly: list[HourlyForecast]
+
+
+class HourlyPrecipitationRange(TypedDict):
+    time: datetime.datetime  # UTC, start of the hour
+    low: float | None  # mm, like the others
+    expected: float | None
+    high: float | None
+
+
+class DailyPrecipitationRange(TypedDict):
+    date: str
+    low: float | None  # mm, like the others
+    expected: float | None
+    high: float | None
+
+
+class PrecipitationRange(TypedDict):
+    hourly: list[HourlyPrecipitationRange]
+    daily: list[DailyPrecipitationRange]
 
 
 def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -1688,3 +1710,53 @@ class MeteoSwissOGD:
             for hour in hours
         ]
         return {"run": run, "daily": daily_out, "hourly": hourly_out}
+
+    async def get_precipitation_range(
+        self, point: Point, forecast: LocalForecast
+    ) -> PrecipitationRange:
+        """The low, expected and high precipitation of a point's forecast.
+
+        The expected amounts are the forecast's own; the quantiles are read
+        from the same run, so that they belong together.
+        """
+        hourly_low, hourly_high, daily_low, daily_high = await asyncio.gather(
+            *(
+                self._point_values(self._run_url(forecast["run"], parameter), point)
+                for quantiles in (
+                    HOURLY_PRECIPITATION_QUANTILES,
+                    DAILY_PRECIPITATION_QUANTILES,
+                )
+                for parameter in (quantiles["low"], quantiles["high"])
+            )
+        )
+        if not (hourly_low and hourly_high and daily_low and daily_high):
+            raise OGDError(
+                f"Run {forecast['run']} has no precipitation range for point {point}"
+            )
+        hourly: list[HourlyPrecipitationRange] = []
+        for hour in forecast["hourly"]:
+            # Timestamps mark the end of the interval.
+            timestamp = (hour["time"] + HOUR).strftime("%Y%m%d%H%M")
+            if timestamp not in hourly_low:
+                continue  # an hour only other parameters have
+            hourly.append(
+                {
+                    "time": hour["time"],
+                    "low": _number(hourly_low.get(timestamp)),
+                    "expected": hour["precipitation"],
+                    "high": _number(hourly_high.get(timestamp)),
+                }
+            )
+        # Daily timestamps are midnight of the day.
+        low_by_date = {_utc(t).date().isoformat(): v for t, v in daily_low.items()}
+        high_by_date = {_utc(t).date().isoformat(): v for t, v in daily_high.items()}
+        daily: list[DailyPrecipitationRange] = [
+            {
+                "date": day["date"],
+                "low": _number(low_by_date.get(day["date"])),
+                "expected": day["precipitation"],
+                "high": _number(high_by_date.get(day["date"])),
+            }
+            for day in forecast["daily"]
+        ]
+        return {"hourly": hourly, "daily": daily}
