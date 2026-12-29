@@ -275,6 +275,7 @@ class DailyPrecipitationRange(TypedDict):
 
 
 class PrecipitationRange(TypedDict):
+    run: datetime.datetime  # UTC, of the model run
     hourly: list[HourlyPrecipitationRange]
     daily: list[DailyPrecipitationRange]
 
@@ -1717,46 +1718,68 @@ class MeteoSwissOGD:
         """The low, expected and high precipitation of a point's forecast.
 
         The expected amounts are the forecast's own; the quantiles are read
-        from the same run, so that they belong together.
+        from the same run, so that they belong together.  What a file does not
+        have for an hour or a day is None.
         """
-        hourly_low, hourly_high, daily_low, daily_high = await asyncio.gather(
-            *(
-                self._point_values(self._run_url(forecast["run"], parameter), point)
-                for quantiles in (
-                    HOURLY_PRECIPITATION_QUANTILES,
-                    DAILY_PRECIPITATION_QUANTILES,
+        run = forecast["run"]
+        try:
+            hourly_low, hourly_high, daily_low, daily_high = await asyncio.gather(
+                *(
+                    self._quantile(run, parameter, point)
+                    for quantiles in (
+                        HOURLY_PRECIPITATION_QUANTILES,
+                        DAILY_PRECIPITATION_QUANTILES,
+                    )
+                    for parameter in (quantiles["low"], quantiles["high"])
                 )
-                for parameter in (quantiles["low"], quantiles["high"])
             )
-        )
-        if not (hourly_low and hourly_high and daily_low and daily_high):
-            raise OGDError(
-                f"Run {forecast['run']} has no precipitation range for point {point}"
-            )
-        hourly: list[HourlyPrecipitationRange] = []
-        for hour in forecast["hourly"]:
-            # Timestamps mark the end of the interval.
-            timestamp = (hour["time"] + HOUR).strftime("%Y%m%d%H%M")
-            if timestamp not in hourly_low:
-                continue  # an hour only other parameters have
-            hourly.append(
-                {
-                    "time": hour["time"],
-                    "low": _number(hourly_low.get(timestamp)),
-                    "expected": hour["precipitation"],
-                    "high": _number(hourly_high.get(timestamp)),
-                }
-            )
-        # Daily timestamps are midnight of the day.
-        low_by_date = {_utc(t).date().isoformat(): v for t, v in daily_low.items()}
-        high_by_date = {_utc(t).date().isoformat(): v for t, v in daily_high.items()}
-        daily: list[DailyPrecipitationRange] = [
-            {
-                "date": day["date"],
-                "low": _number(low_by_date.get(day["date"])),
-                "expected": day["precipitation"],
-                "high": _number(high_by_date.get(day["date"])),
-            }
+            run_time = _utc(run)
+        except ValueError as exc:
+            raise OGDError(f"Run {run} has unexpected data: {exc}") from exc
+        if not (hourly_low or hourly_high or daily_low or daily_high):
+            raise OGDError(f"Run {run} has no precipitation range for point {point}")
+        # The files' timestamps mark the end of an hour, but the start of a day.
+        hourly_expected = {
+            hour["time"] + HOUR: hour["precipitation"]
+            for hour in forecast["hourly"]
+            if hour["precipitation"] is not None
+        }
+        daily_expected = {
+            day["date"]: day["precipitation"]
             for day in forecast["daily"]
-        ]
-        return {"hourly": hourly, "daily": daily}
+            if day["precipitation"] is not None
+        }
+        low_by_date = {t.date().isoformat(): v for t, v in daily_low.items()}
+        high_by_date = {t.date().isoformat(): v for t, v in daily_high.items()}
+        return {
+            "run": run_time,
+            "hourly": [
+                {
+                    "time": end - HOUR,
+                    "low": hourly_low.get(end),
+                    "expected": hourly_expected.get(end),
+                    "high": hourly_high.get(end),
+                }
+                for end in sorted({*hourly_low, *hourly_expected, *hourly_high})
+            ],
+            "daily": [
+                {
+                    "date": date,
+                    "low": low_by_date.get(date),
+                    "expected": daily_expected.get(date),
+                    "high": high_by_date.get(date),
+                }
+                for date in sorted({*low_by_date, *daily_expected, *high_by_date})
+            ],
+        }
+
+    async def _quantile(
+        self, run: str, parameter: str, point: Point
+    ) -> dict[datetime.datetime, float]:
+        """The amounts a quantile's file has for a point, by timestamp."""
+        values = await self._point_values(self._run_url(run, parameter), point)
+        return {
+            _utc(timestamp): number
+            for timestamp, value in values.items()
+            if (number := _number(value)) is not None
+        }

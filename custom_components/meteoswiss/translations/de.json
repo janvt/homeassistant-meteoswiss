@@ -408,6 +408,9 @@
         "history_unavailable": {
             "message": "Der Stationsverlauf konnte nicht heruntergeladen werden: {error}"
         },
+        "precipitation_range_timeout": {
+            "message": "Die Niederschlagsspanne konnte nicht innerhalb von {seconds} Sekunden abgerufen werden."
+        },
         "precipitation_range_unavailable": {
             "message": "Die Niederschlagsspanne konnte nicht abgerufen werden: {error}"
         },

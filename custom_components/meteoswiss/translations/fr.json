@@ -408,6 +408,9 @@
         "history_unavailable": {
             "message": "L'historique de la station n'a pas pu être téléchargé : {error}"
         },
+        "precipitation_range_timeout": {
+            "message": "La fourchette de précipitations n'a pas pu être obtenue en {seconds} secondes."
+        },
         "precipitation_range_unavailable": {
             "message": "La fourchette de précipitations n'a pas pu être obtenue : {error}"
         },

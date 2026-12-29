@@ -408,6 +408,9 @@
         "history_unavailable": {
             "message": "The station history could not be downloaded: {error}"
         },
+        "precipitation_range_timeout": {
+            "message": "The precipitation range could not be obtained within {seconds} seconds."
+        },
         "precipitation_range_unavailable": {
             "message": "The precipitation range could not be obtained: {error}"
         },

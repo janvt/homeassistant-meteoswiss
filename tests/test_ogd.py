@@ -301,6 +301,7 @@ class TestPrecipitationRange:
         read = {u for _, u, _ in session.requests[before:]}
         quantiles = ("rreq10h0", "rreq90h0", "rreq10p0", "rreq90p0")
         assert read == {url(p) for p in quantiles}
+        assert amounts["run"] == datetime.datetime(2026, 10, 20, 12, tzinfo=UTC)
         assert len(amounts["hourly"]) == 217
         # The hour that ends at 12:00 on the 20th.
         assert amounts["hourly"][12] == {
@@ -329,7 +330,7 @@ class TestPrecipitationRange:
 
         assert len(amounts["hourly"]) == 217
 
-    async def test_a_point_without_quantiles(self):
+    async def test_a_place_missing_from_one_file(self):
         files = self.files()
         files[url("rreq90p0")] = point_major_csv(
             "rreq90p0", [(100025, 2)], DAYS, lambda i, ts: "1"
@@ -337,7 +338,91 @@ class TestPrecipitationRange:
         client, _ = make_client(files)
         forecast = await client.get_forecast(self.POINT, RUN)
 
+        amounts = await client.get_precipitation_range(self.POINT, forecast)
+
+        assert [day["high"] for day in amounts["daily"]] == [None] * 9
+        assert amounts["daily"][1]["low"] == 2100.0
+        assert amounts["hourly"][12]["high"] == 7012.0
+
+    async def test_hours_and_days_missing_from_a_file(self):
+        files = self.files()
+        pts = [(800500, 2), (100025, 2)]
+        # The low amounts end early, and one of the high ones is empty.
+        files[url("rreq10h0")] = point_major_csv(
+            "rreq10h0", pts, HOURS[:100], lambda i, ts: "1"
+        )
+        files[url("rreq90h0")] = point_major_csv(
+            "rreq90h0", pts, HOURS, lambda i, ts: "" if ts == HOURS[12] else "9"
+        )
+        files[url("rreq10p0")] = point_major_csv(
+            "rreq10p0", pts, DAYS[1:], lambda i, ts: "1"
+        )
+        client, _ = make_client(files)
+        forecast = await client.get_forecast(self.POINT, RUN)
+
+        amounts = await client.get_precipitation_range(self.POINT, forecast)
+
+        hourly, daily = amounts["hourly"], amounts["daily"]
+        assert len(hourly) == 217
+        assert (hourly[99]["low"], hourly[100]["low"]) == (1.0, None)
+        assert (hourly[100]["expected"], hourly[100]["high"]) == (5.0, 9.0)
+        assert (hourly[12]["low"], hourly[12]["high"]) == (1.0, None)
+        assert len(daily) == 9
+        assert (daily[0]["low"], daily[0]["high"]) == (None, 7000.0)
+        assert daily[1]["low"] == 1.0
+
+    async def test_amounts_missing_from_the_forecast(self):
+        client, _ = make_client(self.files())
+        forecast = await client.get_forecast(self.POINT, RUN)
+        del forecast["hourly"][12], forecast["daily"][1]
+
+        amounts = await client.get_precipitation_range(self.POINT, forecast)
+
+        assert amounts["hourly"][12] == {
+            "time": datetime.datetime(2026, 10, 20, 11, tzinfo=UTC),
+            "low": 2012.0,
+            "expected": None,
+            "high": 7012.0,
+        }
+        assert amounts["daily"][1]["expected"] is None
+
+    @pytest.mark.parametrize("missing", ["place", "values"])
+    async def test_no_quantiles_at_all(self, missing):
+        files = self.files()
+        pts = [(100025, 2)] if missing == "place" else [(800500, 2), (100025, 2)]
+        for p, stamps in (
+            ("rreq10h0", HOURS),
+            ("rreq90h0", HOURS),
+            ("rreq10p0", DAYS),
+            ("rreq90p0", DAYS),
+        ):
+            files[url(p)] = point_major_csv(p, pts, stamps, lambda i, ts: "-")
+        client, _ = make_client(files)
+        forecast = await client.get_forecast(self.POINT, RUN)
+
         with pytest.raises(OGDError, match="no precipitation range"):
+            await client.get_precipitation_range(self.POINT, forecast)
+
+    @pytest.mark.parametrize("parameter", ["rreq10h0", "rreq90p0"])
+    async def test_a_malformed_timestamp(self, parameter):
+        files = self.files()
+        good = (HOURS if parameter.endswith("h0") else DAYS)[1]
+        files[url(parameter)] = files[url(parameter)].replace(
+            good.encode(), b"2026-10-20x"
+        )
+        client, _ = make_client(files)
+        forecast = await client.get_forecast(self.POINT, RUN)
+
+        with pytest.raises(OGDError, match="unexpected data"):
+            await client.get_precipitation_range(self.POINT, forecast)
+
+    async def test_one_file_that_is_not_published(self):
+        files = self.files()
+        del files[url("rreq90p0")]
+        client, _ = make_client(files)
+        forecast = await client.get_forecast(self.POINT, RUN)
+
+        with pytest.raises(OGDError):
             await client.get_precipitation_range(self.POINT, forecast)
 
     async def test_files_that_are_not_published(self):

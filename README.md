@@ -260,6 +260,7 @@ response_variable: precipitation
 ```
 
 ```yaml
+run: "2026-10-20T11:00:00+00:00"  # the forecast run the amounts are from
 hourly:  # from the current hour on
   - datetime: "2026-10-20T12:00:00+00:00"  # the start of the hour, in UTC
     low: 0.0
@@ -272,16 +273,21 @@ daily:
     high: 11.0
 ```
 
-* All amounts are in mm, and from the same forecast run.
+* All amounts are in mm, and from the same forecast run.  MeteoSwiss publishes
+  one every hour; while it does not, the last one is kept, so an old `run`
+  means old amounts.
+* An amount MeteoSwiss has not published is `null` (`none` in templates).  The
+  action fails if the files cannot be downloaded, if they have no range for the
+  place at all, or after two minutes.
 * The hourly quantiles cannot be added up to those of a longer period: it is
   unlikely that every hour is as wet as its high amount.  For a day, use the
   daily ones.
 * The quantiles are only downloaded when the action is called, about 150 kB each
-  time.  MeteoSwiss publishes a forecast every hour, so there is no use in
-  calling it more often.
+  time, so there is no use in calling it more than once an hour.
 * It is refused while the entry's *Downloads* switch is off.
 
-For a chart, keep the next hours in a template sensor:
+For a chart, keep the next hours in a template sensor.  It is unavailable while
+the action fails or has no high amounts, rather than keeping its last value:
 
 ```yaml
 template:
@@ -293,15 +299,20 @@ template:
         data:
           config_entry_id: 0123456789abcdef0123456789abcdef
         response_variable: precipitation
+        continue_on_error: true
     sensor:
       - name: Wettest hour of the next 12
         unique_id: precipitation_range_next_12_hours
         unit_of_measurement: mm
+        availability: >
+          {{ precipitation is defined and precipitation.hourly[:12]
+             | map(attribute='high') | reject('none') | list | count > 0 }}
         # The high amount of the hour where it is highest, not of all 12.
         state: >
           {{ precipitation.hourly[:12] | map(attribute='high')
              | reject('none') | max }}
         attributes:
+          run: "{{ precipitation.run }}"
           hourly: "{{ precipitation.hourly[:12] }}"
 ```
 

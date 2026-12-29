@@ -6,6 +6,7 @@ forecasts have no field for it, and its files are not read otherwise.
 
 from __future__ import annotations
 
+import asyncio
 import datetime
 
 import voluptuous as vol
@@ -21,6 +22,11 @@ from homeassistant.helpers import config_validation as cv
 from custom_components.meteoswiss.const import DOMAIN
 from custom_components.meteoswiss.coordinator import loaded_coordinator
 from custom_components.meteoswiss.ogd import HOUR, OGDError
+
+# Seconds the action may take, so that a slow server does not hold up an
+# automation: each request has a timeout of its own, but there are many, and
+# they are made again when they fail.  It normally takes about a second.
+PRECIPITATION_RANGE_TIMEOUT = 120
 
 SERVICE_GET_PRECIPITATION_RANGE = "get_precipitation_range"
 GET_PRECIPITATION_RANGE_SCHEMA = vol.Schema(
@@ -40,7 +46,16 @@ def async_setup_services(hass: HomeAssistant) -> None:
         try:
             if point is None or forecast is None:
                 raise OGDError("No forecast yet")
-            amounts = await coordinator.client.get_precipitation_range(point, forecast)
+            async with asyncio.timeout(PRECIPITATION_RANGE_TIMEOUT):
+                amounts = await coordinator.client.get_precipitation_range(
+                    point, forecast
+                )
+        except TimeoutError as exc:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="precipitation_range_timeout",
+                translation_placeholders={"seconds": str(PRECIPITATION_RANGE_TIMEOUT)},
+            ) from exc
         except OGDError as exc:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -49,6 +64,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
             ) from exc
         now = datetime.datetime.now(datetime.UTC)
         return {
+            # An earlier one than the latest while no forecast can be obtained.
+            "run": amounts["run"].isoformat(),
             # From the hour we are in, like the weather entity's forecast.
             "hourly": [
                 {
