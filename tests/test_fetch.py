@@ -1,12 +1,18 @@
 """Trying a request again when it fails for a moment."""
 
 import asyncio
+import datetime
 from unittest.mock import MagicMock
 
 import aiohttp
 import pytest
 
 from custom_components.meteoswiss import fetch
+from custom_components.meteoswiss.alerts import AlertError, MeteoAlarm
+from custom_components.meteoswiss.ogd import MeteoSwissOGD, OGDError
+from custom_components.meteoswiss.radar import Radar, RadarError
+
+from .fakes import FakeSession
 
 
 def answered(status: int) -> aiohttp.ClientResponseError:
@@ -72,3 +78,46 @@ async def test_more_failures_can_be_tried_again():
 
     assert await fetch.retrying(request, "file", also=(KeyError,)) == "answer"
     assert request.made == 2
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [
+        (asyncio.TimeoutError(), "timed out"),
+        (aiohttp.ServerTimeoutError("no answer"), "no answer"),
+        (aiohttp.ClientConnectionError("reset"), "reset"),
+        (aiohttp.ClientConnectionError(), "ClientConnectionError()"),
+    ],
+    ids=["timeout", "timeout with a message", "message", "no message"],
+)
+def test_a_failure_always_has_a_reason(failure, expected):
+    assert fetch.reason(failure) == expected
+
+
+FILE = "https://files.test/file.csv"
+
+
+@pytest.mark.parametrize(
+    ("client", "read"),
+    [
+        (MeteoSwissOGD, lambda c: c._get(FILE)),
+        (MeteoSwissOGD, lambda c: c._get_changed(FILE)),
+        (MeteoSwissOGD, lambda c: c._streamed_point_values(FILE, ["1;2;"])),
+        (
+            MeteoSwissOGD,
+            lambda c: c.get_station_hours(
+                FILE, set(), datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
+            ),
+        ),
+        (MeteoAlarm, lambda c: c._get(FILE, bytes)),
+        (Radar, lambda c: c._fetch(FILE)),
+    ],
+    ids=["part", "changed", "streamed", "history", "warnings", "radar"],
+)
+async def test_a_timeout_is_reported_as_one(client, read):
+    session = FakeSession({FILE: b"file"})
+    session.failures[FILE] = [asyncio.TimeoutError() for _ in range(3)]
+
+    with pytest.raises((OGDError, AlertError, RadarError)) as raised:
+        await read(client(session, "tests"))
+    assert str(raised.value) == f"Cannot fetch {FILE}: timed out"

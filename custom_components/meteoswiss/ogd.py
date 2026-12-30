@@ -25,7 +25,7 @@ from typing import Any, TypedDict
 import aiohttp
 
 from custom_components.meteoswiss import climate
-from custom_components.meteoswiss.fetch import retrying
+from custom_components.meteoswiss.fetch import reason, retrying
 from custom_components.meteoswiss.usage import (
     REQUEST_OVERHEAD,
     USAGE_PERIOD,
@@ -693,7 +693,7 @@ class MeteoSwissOGD:
         try:
             return await retrying(attempt, url)
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
-            raise OGDError(f"Cannot fetch {url}: {exc}") from exc
+            raise OGDError(f"Cannot fetch {url}: {reason(exc)}") from exc
 
     async def _get_changed(self, url: str) -> bytes | None:
         """Fetch a whole file, or None if it has not changed since the last time."""
@@ -725,7 +725,7 @@ class MeteoSwissOGD:
         try:
             return await retrying(attempt, url)
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-            raise OGDError(f"Cannot fetch {url}: {exc}") from exc
+            raise OGDError(f"Cannot fetch {url}: {reason(exc)}") from exc
 
     async def _size(self, url: str) -> int | None:
         """The size of a file, uncompressed, None if the server does not say."""
@@ -1048,7 +1048,7 @@ class MeteoSwissOGD:
         try:
             body = await retrying(attempt, url)
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-            raise OGDError(f"Cannot fetch {url}: {exc}") from exc
+            raise OGDError(f"Cannot fetch {url}: {reason(exc)}") from exc
         if body is None:
             return []
         return await asyncio.get_running_loop().run_in_executor(
@@ -1095,7 +1095,9 @@ class MeteoSwissOGD:
                 if await retrying(functools.partial(self._published, url), url):
                     return run
             except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-                raise OGDError(f"Cannot find the latest forecast run: {exc}") from exc
+                raise OGDError(
+                    f"Cannot find the latest forecast run: {reason(exc)}"
+                ) from exc
         raise OGDError("No forecast run published in the last few hours")
 
     async def _published(self, url: str) -> bool:
@@ -1542,7 +1544,7 @@ class MeteoSwissOGD:
         try:
             rows, tail = await retrying(attempt, url)
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-            raise OGDError(f"Cannot fetch {url}: {exc}") from exc
+            raise OGDError(f"Cannot fetch {url}: {reason(exc)}") from exc
         for prefix, needle in needles.items():
             _rows_with_needle(rows[prefix], tail, needle)
         return {
