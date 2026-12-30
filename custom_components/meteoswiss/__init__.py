@@ -15,6 +15,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
+from custom_components.meteoswiss import history, precipitation
 from custom_components.meteoswiss.alerts import MeteoAlarm
 from custom_components.meteoswiss.const import (
     CONF_CLIMATE_NORMALS,
@@ -54,7 +55,6 @@ from custom_components.meteoswiss.coordinator import (
 )
 from custom_components.meteoswiss.dashboard import async_setup_dashboard
 from custom_components.meteoswiss.downloads import SharedDownloads
-from custom_components.meteoswiss.history import async_setup_services
 from custom_components.meteoswiss.issues import (
     async_delete_issues,
     freezing_level_setting,
@@ -77,7 +77,8 @@ PLATFORMS = [
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> Literal[True]:
     """Setup via old entry in configuration.yaml."""
     _LOGGER.debug("Async setup: meteoswiss")
-    async_setup_services(hass)
+    history.async_setup_services(hass)
+    precipitation.async_setup_services(hass)
     await async_setup_dashboard(hass)
 
     conf = config.get(DOMAIN)

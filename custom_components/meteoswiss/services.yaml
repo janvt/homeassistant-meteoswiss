@@ -1,3 +1,10 @@
+get_precipitation_range:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: meteoswiss
 import_history:
   fields:
     config_entry_id:

@@ -200,6 +200,9 @@
         }
     },
     "services": {
+        "get_precipitation_range": {
+            "service": "mdi:weather-pouring"
+        },
         "import_history": {
             "service": "mdi:history"
         }

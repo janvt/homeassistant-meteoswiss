@@ -367,6 +367,16 @@
         }
     },
     "services": {
+        "get_precipitation_range": {
+            "name": "Niederschlagsspanne abrufen",
+            "description": "Gibt den tiefen, erwarteten und hohen Niederschlag der Prognose zurück (10-%-Quantil, erwartete Menge und 90-%-Quantil), pro Stunde und pro Tag.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Eintrag",
+                    "description": "Der MeteoSchweiz-Eintrag, für dessen Ort die Prognose abgerufen wird."
+                }
+            }
+        },
         "import_history": {
             "name": "Stationsverlauf importieren",
             "description": "Importiert die stündlichen Messungen der Wetterstation von MeteoSchweiz in die Langzeitstatistik ihrer Sensoren, für die Stunden, bevor Home Assistant sie aufgezeichnet hat. Lädt etwa 1 MB für dieses Jahr und 7 bis 13 MB pro früherem Jahrzehnt herunter.",
@@ -397,6 +407,12 @@
         },
         "history_unavailable": {
             "message": "Der Stationsverlauf konnte nicht heruntergeladen werden: {error}"
+        },
+        "precipitation_range_timeout": {
+            "message": "Die Niederschlagsspanne konnte nicht innerhalb von {seconds} Sekunden abgerufen werden."
+        },
+        "precipitation_range_unavailable": {
+            "message": "Die Niederschlagsspanne konnte nicht abgerufen werden: {error}"
         },
         "update_failed": {
             "message": "Aktualisierung von MeteoSwiss fehlgeschlagen: {error}"

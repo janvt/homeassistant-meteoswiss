@@ -13,10 +13,9 @@ import datetime
 import logging
 from collections.abc import Callable
 from functools import partial
-from typing import TYPE_CHECKING, NamedTuple, cast
+from typing import NamedTuple, cast
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -29,12 +28,11 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util.json import JsonValueType
 
 from custom_components.meteoswiss.const import DOMAIN
+from custom_components.meteoswiss.coordinator import (
+    MeteoSwissDataUpdateCoordinator,
+    loaded_coordinator,
+)
 from custom_components.meteoswiss.ogd import OGDError
-
-if TYPE_CHECKING:
-    from custom_components.meteoswiss.coordinator import (
-        MeteoSwissDataUpdateCoordinator,
-    )
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -212,16 +210,7 @@ async def async_import_history(
 
 def async_setup_services(hass: HomeAssistant) -> None:
     async def import_history(call: ServiceCall) -> ServiceResponse:
-        entry = hass.config_entries.async_get_entry(call.data["config_entry_id"])
-        if (
-            entry is None
-            or entry.domain != DOMAIN
-            or entry.state is not ConfigEntryState.LOADED
-        ):
-            raise ServiceValidationError(
-                translation_domain=DOMAIN, translation_key="entry_not_loaded"
-            )
-        coordinator = entry.runtime_data
+        coordinator = loaded_coordinator(hass, call.data["config_entry_id"])
         if not coordinator.weather_station:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="no_weather_station"

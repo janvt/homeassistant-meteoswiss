@@ -50,6 +50,9 @@ BUDGET = {
     # run.
     ("forecast", "cold"): 0.005,
     ("forecast", "next run"): 0.005,
+    # The 4 files of the precipitation's quantiles (67 MB): a binary search in
+    # each, every time.
+    ("precipitation range", "one run"): 0.005,
 }
 
 
@@ -215,6 +218,44 @@ async def test_forecast(http, client, counting, places, latest_run):
     # first two runs, and the last one with the reads for the comparison.
     sent = costs[0][1] + costs[1][1] + counting.transferred
     assert abs(client.downloaded - sent) < 0.1 * sent
+
+
+async def test_precipitation_range(http, client, counting, places, latest_run):
+    """The files only the get_precipitation_range action reads are there, in an
+    order they can be searched in, and have low and high amounts."""
+    forecasts = [await client.get_forecast(place, latest_run) for place in places]
+    counting.clear()
+    ranges = [
+        await client.get_precipitation_range(place, forecast)
+        for place, forecast in zip(places, forecasts)
+    ]
+    cost = counting.requests, counting.transferred
+
+    requests = collections.Counter(e.url for e in counting.log)
+    whole = 0
+    for kind, quantiles in (
+        ("hourly", ogd.HOURLY_PRECIPITATION_QUANTILES),
+        ("daily", ogd.DAILY_PRECIPITATION_QUANTILES),
+    ):
+        for name, parameter in quantiles.items():
+            file = MeteoSwissOGD._run_url(latest_run, parameter)
+            # As in test_forecast: by block if ordered by time, else a search.
+            limit = 300 if client._by_time.get(parameter) == file else 25
+            assert requests[file] <= limit * len(places), parameter
+            body = await download(http, file)
+            for place, amounts in zip(places, ranges):
+                expected = [float(v) for v in whole_rows(body, place).values() if v]
+                assert expected, (parameter, place)
+                read = [item[name] for item in amounts[kind]]
+                assert [v for v in read if v is not None] == expected
+            whole += await whole_cost(http, file)
+    for amounts in ranges:
+        for item in (*amounts["hourly"], *amounts["daily"]):
+            if item["low"] is not None and item["high"] is not None:
+                assert item["low"] <= item["high"], item
+    record("precipitation range", f"{len(places)} places", *cost, whole)
+    within_budget("precipitation range", "one run", cost[1], whole, len(places))
+    assert client.whole_downloads == 0 and not client.ranges_ignored
 
 
 @pytest.mark.parametrize("station_type", ogd.REFERENCE_STATIONS)
