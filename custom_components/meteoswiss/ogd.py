@@ -25,7 +25,7 @@ from typing import Any, TypedDict
 import aiohttp
 
 from custom_components.meteoswiss import climate
-from custom_components.meteoswiss.fetch import retrying
+from custom_components.meteoswiss.fetch import reason, retrying
 from custom_components.meteoswiss.usage import (
     REQUEST_OVERHEAD,
     USAGE_PERIOD,
@@ -146,6 +146,9 @@ HOURLY_PARAMETERS = {
     # for it, so it is only used for sensors.
     "sunshine": "sre000h0",
 }
+# The 10 % and 90 % quantiles of the precipitation, only read on request.
+HOURLY_PRECIPITATION_QUANTILES = {"low": "rreq10h0", "high": "rreq90h0"}
+DAILY_PRECIPITATION_QUANTILES = {"low": "rreq10p0", "high": "rreq90p0"}
 # Ordered by time rather than point, so they are downloaded whole (about
 # 33 MB each): see MeteoSwissOGD.get_hourly_rows.
 HOURLY_TEMPERATURE = "tre200h0"
@@ -255,6 +258,26 @@ class LocalForecast(TypedDict):
     run: str  # model run, e.g. 202610201100
     daily: list[DailyForecast]
     hourly: list[HourlyForecast]
+
+
+class HourlyPrecipitationRange(TypedDict):
+    time: datetime.datetime  # UTC, start of the hour
+    low: float | None  # mm, like the others
+    expected: float | None
+    high: float | None
+
+
+class DailyPrecipitationRange(TypedDict):
+    date: str
+    low: float | None  # mm, like the others
+    expected: float | None
+    high: float | None
+
+
+class PrecipitationRange(TypedDict):
+    run: datetime.datetime  # UTC, of the model run
+    hourly: list[HourlyPrecipitationRange]
+    daily: list[DailyPrecipitationRange]
 
 
 def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -670,7 +693,7 @@ class MeteoSwissOGD:
         try:
             return await retrying(attempt, url)
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
-            raise OGDError(f"Cannot fetch {url}: {exc}") from exc
+            raise OGDError(f"Cannot fetch {url}: {reason(exc)}") from exc
 
     async def _get_changed(self, url: str) -> bytes | None:
         """Fetch a whole file, or None if it has not changed since the last time."""
@@ -702,7 +725,7 @@ class MeteoSwissOGD:
         try:
             return await retrying(attempt, url)
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-            raise OGDError(f"Cannot fetch {url}: {exc}") from exc
+            raise OGDError(f"Cannot fetch {url}: {reason(exc)}") from exc
 
     async def _size(self, url: str) -> int | None:
         """The size of a file, uncompressed, None if the server does not say."""
@@ -1025,7 +1048,7 @@ class MeteoSwissOGD:
         try:
             body = await retrying(attempt, url)
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-            raise OGDError(f"Cannot fetch {url}: {exc}") from exc
+            raise OGDError(f"Cannot fetch {url}: {reason(exc)}") from exc
         if body is None:
             return []
         return await asyncio.get_running_loop().run_in_executor(
@@ -1072,7 +1095,9 @@ class MeteoSwissOGD:
                 if await retrying(functools.partial(self._published, url), url):
                     return run
             except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-                raise OGDError(f"Cannot find the latest forecast run: {exc}") from exc
+                raise OGDError(
+                    f"Cannot find the latest forecast run: {reason(exc)}"
+                ) from exc
         raise OGDError("No forecast run published in the last few hours")
 
     async def _published(self, url: str) -> bool:
@@ -1519,7 +1544,7 @@ class MeteoSwissOGD:
         try:
             rows, tail = await retrying(attempt, url)
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-            raise OGDError(f"Cannot fetch {url}: {exc}") from exc
+            raise OGDError(f"Cannot fetch {url}: {reason(exc)}") from exc
         for prefix, needle in needles.items():
             _rows_with_needle(rows[prefix], tail, needle)
         return {
@@ -1688,3 +1713,75 @@ class MeteoSwissOGD:
             for hour in hours
         ]
         return {"run": run, "daily": daily_out, "hourly": hourly_out}
+
+    async def get_precipitation_range(
+        self, point: Point, forecast: LocalForecast
+    ) -> PrecipitationRange:
+        """The low, expected and high precipitation of a point's forecast.
+
+        The expected amounts are the forecast's own; the quantiles are read
+        from the same run, so that they belong together.  What a file does not
+        have for an hour or a day is None.
+        """
+        run = forecast["run"]
+        try:
+            hourly_low, hourly_high, daily_low, daily_high = await asyncio.gather(
+                *(
+                    self._quantile(run, parameter, point)
+                    for quantiles in (
+                        HOURLY_PRECIPITATION_QUANTILES,
+                        DAILY_PRECIPITATION_QUANTILES,
+                    )
+                    for parameter in (quantiles["low"], quantiles["high"])
+                )
+            )
+            run_time = _utc(run)
+        except ValueError as exc:
+            raise OGDError(f"Run {run} has unexpected data: {exc}") from exc
+        if not (hourly_low or hourly_high or daily_low or daily_high):
+            raise OGDError(f"Run {run} has no precipitation range for point {point}")
+        # The files' timestamps mark the end of an hour, but the start of a day.
+        hourly_expected = {
+            hour["time"] + HOUR: hour["precipitation"]
+            for hour in forecast["hourly"]
+            if hour["precipitation"] is not None
+        }
+        daily_expected = {
+            day["date"]: day["precipitation"]
+            for day in forecast["daily"]
+            if day["precipitation"] is not None
+        }
+        low_by_date = {t.date().isoformat(): v for t, v in daily_low.items()}
+        high_by_date = {t.date().isoformat(): v for t, v in daily_high.items()}
+        return {
+            "run": run_time,
+            "hourly": [
+                {
+                    "time": end - HOUR,
+                    "low": hourly_low.get(end),
+                    "expected": hourly_expected.get(end),
+                    "high": hourly_high.get(end),
+                }
+                for end in sorted({*hourly_low, *hourly_expected, *hourly_high})
+            ],
+            "daily": [
+                {
+                    "date": date,
+                    "low": low_by_date.get(date),
+                    "expected": daily_expected.get(date),
+                    "high": high_by_date.get(date),
+                }
+                for date in sorted({*low_by_date, *daily_expected, *high_by_date})
+            ],
+        }
+
+    async def _quantile(
+        self, run: str, parameter: str, point: Point
+    ) -> dict[datetime.datetime, float]:
+        """The amounts a quantile's file has for a point, by timestamp."""
+        values = await self._point_values(self._run_url(run, parameter), point)
+        return {
+            _utc(timestamp): number
+            for timestamp, value in values.items()
+            if (number := _number(value)) is not None
+        }

@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 import numpy as np
 
-from custom_components.meteoswiss.fetch import retrying
+from custom_components.meteoswiss.fetch import reason, retrying
 from custom_components.meteoswiss.outages import Outages
 from custom_components.meteoswiss.usage import Usage
 
@@ -281,7 +281,7 @@ class Radar:
         try:
             return await retrying(attempt, url)
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-            raise RadarError(f"Cannot fetch {url}: {exc}") from exc
+            raise RadarError(f"Cannot fetch {url}: {reason(exc)}") from exc
 
     async def _variant(
         self, product: Product, slot: datetime.datetime, now: datetime.datetime

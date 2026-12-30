@@ -367,6 +367,16 @@
         }
     },
     "services": {
+        "get_precipitation_range": {
+            "name": "Get precipitation range",
+            "description": "Returns the low, expected and high precipitation of the forecast (10 % quantile, expected amount and 90 % quantile), hourly and daily.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Entry",
+                    "description": "The MeteoSwiss entry whose place to get the forecast for."
+                }
+            }
+        },
         "import_history": {
             "name": "Import station history",
             "description": "Imports the weather station's hourly measurements from MeteoSwiss into the long-term statistics of its sensors, for the hours before Home Assistant recorded them. Downloads about 1 MB for this year and 7 to 13 MB for each decade before.",
@@ -397,6 +407,12 @@
         },
         "history_unavailable": {
             "message": "The station history could not be downloaded: {error}"
+        },
+        "precipitation_range_timeout": {
+            "message": "The precipitation range could not be obtained within {seconds} seconds."
+        },
+        "precipitation_range_unavailable": {
+            "message": "The precipitation range could not be obtained: {error}"
         },
         "update_failed": {
             "message": "Cannot update from MeteoSwiss: {error}"

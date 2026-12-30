@@ -19,7 +19,7 @@ from urllib.parse import quote
 
 import aiohttp
 
-from custom_components.meteoswiss.fetch import retrying
+from custom_components.meteoswiss.fetch import reason, retrying
 from custom_components.meteoswiss.outages import METEOALARM, Outages
 from custom_components.meteoswiss.usage import Usage
 
@@ -250,7 +250,7 @@ class MeteoAlarm:
         try:
             return await retrying(attempt, url, also=(ET.ParseError,))
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-            raise AlertError(f"Cannot fetch {url}: {exc}") from exc
+            raise AlertError(f"Cannot fetch {url}: {reason(exc)}") from exc
 
     async def _current_entries(self, now: datetime.datetime) -> list[_Entry]:
         async with self._lock:

@@ -331,6 +331,10 @@ class FakeOGD:
     forecast_calls = 0
     run_checks = 0
     station_calls = 0
+    range_calls: list = []
+    range_error: Exception | None = None
+    # When set, the ranges wait for it, like a slow server.
+    range_gate: asyncio.Event | None = None
     history_calls: list = []
     temperature_calls = 0
     temperature_error: Exception | None = None
@@ -360,6 +364,9 @@ class FakeOGD:
         cls.forecast_calls = 0
         cls.run_checks = 0
         cls.station_calls = 0
+        cls.range_calls = []
+        cls.range_error = None
+        cls.range_gate = None
         cls.history_calls = []
         cls.temperature_calls = 0
         cls.temperature_error = None
@@ -479,6 +486,26 @@ class FakeOGD:
         forecast["temperature_run"] = (hourly_temperature or {}).get("run")
         forecast["freezing_level_run"] = (freezing_level or {}).get("run")
         return forecast
+
+    async def get_precipitation_range(self, point, forecast):
+        FakeOGD.range_calls.append((point.key, forecast["run"]))
+        if FakeOGD.range_gate is not None:
+            await FakeOGD.range_gate.wait()
+        if self.range_error:
+            raise self.range_error
+        run = datetime.datetime.strptime(forecast["run"], "%Y%m%d%H%M")
+        return {"run": run.replace(tzinfo=UTC)} | {
+            kind: [
+                {
+                    when: item[when],
+                    "low": 0.0,
+                    "expected": item["precipitation"],
+                    "high": item["precipitation"] + 2.0,
+                }
+                for item in forecast[kind]
+            ]
+            for kind, when in (("hourly", "time"), ("daily", "date"))
+        }
 
 
 def make_warning(type_, level, onset, expires, event=None):
